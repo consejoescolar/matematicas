@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="es">
+<body class="min-h-screen flex items-center justify-center p-4 relative">
+
+    <!-- Guía de Santa Joaquina (Fuera del flujo del juego, Z-index alto) -->
+    <div id="joaquina-guide" class="joaquina-guide hidden">
+        <div class="joaquina-avatar">
+             <i class="fas fa-scroll text-3xl"></i>
+        </div>
+        <div id="joaquina-bubble" class="joaquina-bubble">
+            <p class="font-semibold text-green-800">Santa Joaquina:</p>
+            <p id="joaquina-text" class="text-sm text-gray-700 mt-1">¡Bienvenido! Descifremos juntos los secretos del Bicentenario...</p>
+        </div>
+    </div>
+
+    <!-- Contenedor Principal del Juego (Z-index 10) -->
+    <div id="game-container" class="container-card w-full max-w-4xl p-6 md:p-10 rounded-xl shadow-2xl z-10">
+
+        <!-- Encabezado y Progreso -->
+        <header class="text-center mb-6">
+            <h1 class="text-3xl md:text-4xl font-bold text-green-800 mb-1">
+                Bicentenario Vedruna: El Desafío de las Fracciones
+            </h1>
+            <p class="text-sm text-green-600 mb-4">
+                Colegio Santa Joaquina de Vedruna, Nervión, Sevilla
+            </p>
+            <!-- Avatar y Nombre del Estudiante -->
+            <div id="student-profile" class="flex items-center justify-center text-sm font-semibold text-green-700 mb-2">
+                <i class="fas fa-user-circle text-xl mr-2 text-green-600"></i>
+                <span id="student-name-display">Cargando...</span>
+            </div>
+
+            <!-- Barra de Progreso -->
+            <div class="progress-bar w-full h-3 rounded-full overflow-hidden">
+                <div id="progress-bar-fill" class="progress-fill h-full rounded-full" style="width: 0%;"></div>
+            </div>
+            <p id="progress-text" class="text-sm mt-1 font-semibold text-green-700">Progreso: Nivel 0 de 5</p>
+        </header>
+
+        <!-- Área de Contenido Dinámico -->
+        <main id="game-content" class="min-h-[400px] flex flex-col justify-center items-center text-center">
+            <!-- El contenido se inyectará aquí -->
+        </main>
+
+        <!-- Área de Mensajes -->
+        <div id="message-box" class="mt-6 p-4 rounded-lg bg-green-100 text-green-800 border border-green-300 hidden">
+            <!-- Los mensajes (éxito/error) aparecerán aquí -->
+        </div>
+    </div>
+
+    <!-- Modales Personalizados (Entrada de Nombre y Confirmación) -->
+    <div id="name-modal" class="modal-overlay" style="display: flex;">
+        <div class="bg-white p-8 rounded-xl shadow-2xl max-w-sm w-full text-center border-4 border-green-400">
+            <i class="fas fa-user-edit text-4xl text-green-600 mb-4"></i>
+            <h3 class="text-xl font-bold mb-4 text-green-800">¡Bienvenido al Desafío!</h3>
+            <p class="mb-4">Para personalizar tu diario, ¿cuál es tu nombre?</p>
+            <input type="text" id="name-input" placeholder="Tu Nombre y Apellido" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500 mb-4">
+            <button id="save-name-btn" class="button-primary w-full py-2 rounded-lg font-semibold">Guardar y Continuar</button>
+        </div>
+    </div>
+
+    <div id="confirm-modal" class="modal-overlay">
+        <div class="bg-white p-8 rounded-xl shadow-2xl max-w-sm w-full text-center border-4 border-red-400">
+            <i class="fas fa-exclamation-triangle text-4xl text-red-600 mb-4"></i>
+            <h3 class="text-xl font-bold mb-4 text-red-800">Reiniciar Progreso</h3>
+            <p class="mb-6">¿Estás seguro de que quieres **REINICIAR** tu progreso? Perderás todos los niveles desbloqueados en el Diario Secreto de este dispositivo.</p>
+            <div class="flex justify-around space-x-4">
+                <button id="confirm-reset-yes" class="bg-red-500 text-white px-6 py-2 rounded-full font-semibold hover:bg-red-700 transition">Sí, Reiniciar</button>
+                <button id="confirm-reset-no" class="bg-gray-300 text-gray-800 px-6 py-2 rounded-full font-semibold hover:bg-gray-400 transition">Cancelar</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIGURACIÓN DE ESTADO Y DATOS ---
+        
+        // Claves para guardar en el Almacenamiento Local (Local Storage)
+        const LS_KEY_PROGRESS = 'vedruna_progress';
+        const LS_KEY_NAME = 'vedruna_student_name';
+
+        const STATE = {
+            currentLevel: 1, // Nivel actual para jugar
+            maxUnlockedLevel: 1, // Nivel más alto completado y guardado
+            levels: 5,
+            score: 0,
+            currentQuestion: null,
+            studentName: 'Alumno/a' // Nombre por defecto
+        };
+
+        // Estructura de maestros CON TÍTULO y GÉNERO CORRECTOS
+        const TEACHERS = [
+            { title: "Profesor", name: "Edu", gender: "m", reward: "Has encontrado la pluma de 1820" },
+            { title: "Profesora", name: "Belén", gender: "f", reward: "Has descifrado la primera letra 'J' del Diario" },
+            { title: "Profesor", name: "Andrés", gender: "m", reward: "Una copia de la regla de oro de la fundadora" },
+            { title: "Profesora", name: "Ana", gender: "f", reward: "Un dibujo original del patio de Nervión de 1950" },
+            { title: "Profesora", name: "Lorena", gender: "f", reward: "¡El sello conmemorativo del Bicentenario!" }
+        ];
+
+        const LEVEL_QUESTIONS = [
+            // Nivel 1: Definiciones (Profesor Edu)
+            [
+                { type: 'definition', q: "¿Cómo se llama el número de arriba en una fracción, que indica cuántas partes se toman?", a: "Numerador", options: ["Denominador", "Dividendo", "Numerador"] },
+                { type: 'definition', q: "¿Cómo se llama el número de abajo en una fracción, que indica en cuántas partes iguales se divide la unidad?", a: "Denominador", options: ["Numerador", "Denominador", "Cociente"] },
+                { type: 'definition', q: "La fracción 5/3 es... (el numerador es mayor que el denominador)", a: "Impropia", options: ["Propia", "Unitaria", "Impropia"] }
+            ],
+            // Nivel 2: Fracciones Equivalentes (Profesora Belén)
+            [
+                { type: 'equivalent', q: "¿Cuál es la fracción irreducible de 10/15?", n1: 10, d1: 15, a: "2/3" },
+                { type: 'equivalent', q: "¿Qué fracción es equivalente a 1/2? (Introduce el numerador, el denominador es 10)", n1: 1, d1: 2, a: 5, targetD: 10 },
+                { type: 'equivalent', q: "¿Cuál de estas fracciones NO es equivalente a 4/8?", n1: 4, d1: 8, options: ["1/2", "2/4", "3/6", "5/10", "1/4"], a: "1/4" }
+            ],
+            // Nivel 3: Suma y Resta (Igual Denominador) (Profesor Andrés)
+            [
+                { type: 'operation', q: "Resuelve: 3/7 + 2/7", op: '+', n1: 3, d1: 7, n2: 2, d2: 7, a: "5/7" },
+                { type: 'operation', q: "Resuelve: 9/5 - 4/5", op: '-', n1: 9, d1: 5, n2: 4, d2: 5, a: "5/5" },
+                { type: 'operation', q: "Resuelve: 1/8 + 3/8 + 2/8", op: '+', n1: 1, d1: 8, n2: 3, d3: 2, a: "6/8" } // Usa n3/d3 para la tercera fracción
+            ],
+            // Nivel 4: Suma y Resta (Distinto Denominador) (Profesora Ana)
+            [
+                { type: 'operation', q: "Resuelve: 1/3 + 1/6", op: '+', n1: 1, d1: 3, n2: 1, d2: 6, a: "3/6" }, // 2/6 + 1/6 = 3/6
+                { type: 'operation', q: "Resuelve: 5/4 - 1/2", op: '-', n1: 5, d1: 4, n2: 1, d2: 2, a: "3/4" }, // 5/4 - 2/4 = 3/4
+                { type: 'operation', q: "Resuelve: 2/5 + 1/10", op: '+', n1: 2, d1: 5, n2: 1, d2: 10, a: "5/10" } // 4/10 + 1/10 = 5/10
+            ],
+            // Nivel 5: Multiplicación y División (Profesora Lorena)
+            [
+                { type: 'operation', q: "Resuelve: 2/3 * 4/5", op: '*', n1: 2, d1: 3, n2: 4, d2: 5, a: "8/15" },
+                { type: 'operation', q: "Resuelve: 1/4 / 2/3", op: '/', n1: 1, d1: 4, n2: 2, d2: 3, a: "3/8" },
+                { type: 'operation', q: "Resuelve: 3 * 1/2 (Recuerda que 3 es 3/1)", op: '*', n1: 3, d1: 1, n2: 1, d2: 2, a: "3/2" }
+            ]
+        ];
+
+        // --- Utilidades Matemáticas ---
+
+        function gcd(a, b) {
+            return b ? gcd(b, a % b) : a;
+        }
+
+        function reduceFraction(n, d) {
+            const common = gcd(n, d);
+            if (isNaN(common) || common === 0) return 'error';
+            return `${n / common}/${d / common}`;
+        }
+
+        // --- Funciones de Interfaz (UI) ---
+
+        function renderFractionHTML(n, d) {
+            return `
+                <div class="fraction text-green-700">
+                    <span class="numerator">${n}</span>
+                    <div class="bar text-current w-full"></div>
+                    <span class="denominator">${d}</span>
+                </div>
+            `;
+        }
+
+        function updateProgressBar() {
+            const percentage = (STATE.currentLevel / STATE.levels) * 100;
+            const progressText = STATE.currentLevel > STATE.levels ? '¡Completado!' : `Nivel ${STATE.currentLevel} de ${STATE.levels}`;
+            
+            document.getElementById('progress-bar-fill').style.width = `${percentage}%`;
+            document.getElementById('progress-text').textContent = `Progreso: ${progressText}`;
+
+            if (STATE.currentLevel <= STATE.levels) {
+                const teacher = TEACHERS[STATE.currentLevel - 1];
+                document.getElementById('progress-text').textContent += ` - ${teacher.title}: ${teacher.name}`;
+            }
+        }
+
+        function showMessage(text, isSuccess = false) {
+            const msgBox = document.getElementById('message-box');
+            msgBox.textContent = text;
+            msgBox.classList.remove('hidden', 'bg-red-100', 'text-red-800', 'bg-green-100', 'text-green-800');
+            if (isSuccess) {
+                msgBox.classList.add('bg-green-100', 'text-green-800');
+            } else {
+                msgBox.classList.add('bg-red-100', 'text-red-800');
+            }
+            // Muestra el mensaje temporalmente
+            setTimeout(() => {
+                msgBox.classList.add('hidden');
+            }, 5000);
+        }
+
+        function setJoaquinaMessage(text) {
+            const guide = document.getElementById('joaquina-guide');
+            const textEl = document.getElementById('joaquina-text');
+            guide.classList.remove('hidden');
+            textEl.textContent = text;
+        }
+
+        function hideJoaquinaGuide() {
+             document.getElementById('joaquina-guide').classList.add('hidden');
+        }
+
+        function renderLevelComplete() {
+            if (STATE.currentLevel > STATE.levels) {
+                renderGameComplete();
+                return;
+            }
+
+            const teacher = TEACHERS[STATE.currentLevel - 2]; // Profesor anterior
+            const nextTeacher = TEACHERS[STATE.currentLevel - 1]; // Profesor actual (para el siguiente nivel)
+            const content = document.getElementById('game-content');
+            hideJoaquinaGuide();
+
+            content.innerHTML = `
+                <i class="fas fa-trophy text-yellow-500 text-6xl mb-4 animate-bounce"></i>
+                <h2 class="text-3xl font-bold text-green-800 mb-2">¡Nivel Completado! Clase del ${teacher.title} ${teacher.name} superada.</h2>
+                <p class="text-lg text-gray-600 mb-6">
+                    El Diario de Santa Joaquina se ha actualizado. ¡Has desbloqueado un secreto del bicentenario!
+                </p>
+                <div class="p-4 bg-yellow-100 border-l-4 border-yellow-500 text-yellow-800 mb-8 max-w-md">
+                    <p class="font-semibold">Recompensa Secreta:</p>
+                    <p>${teacher.reward}</p>
+                </div>
+                <button id="next-level-btn" class="button-primary px-8 py-3 rounded-full text-lg font-semibold shadow-lg">
+                    Continuar al Nivel ${STATE.currentLevel} (${nextTeacher.title} ${nextTeacher.name})
+                </button>
+            `;
+
+            document.getElementById('next-level-btn').onclick = () => {
+                renderQuestion();
+            };
+        }
+
+        function renderGameComplete() {
+            const content = document.getElementById('game-content');
+            hideJoaquinaGuide();
+            content.innerHTML = `
+                <i class="fas fa-medal text-6xl text-amber-500 mb-4 animate-spin"></i>
+                <h2 class="text-4xl font-bold text-green-800 mb-4">¡FELICIDADES! ¡Desafío del Bicentenario Completado!</h2>
+                <p class="text-xl text-gray-700 mb-6">
+                    Has completado todos los desafíos de fracciones y has reescrito el Diario Secreto de Santa Joaquina con tus logros.
+                </p>
+                <p class="text-lg font-semibold text-green-700">
+                    Tu dominio de las fracciones ayudará a Vedruna a comenzar sus próximos 200 años.
+                </p>
+                <button onclick="location.reload()" class="bg-gray-400 text-white px-6 py-3 rounded-full text-lg font-semibold shadow-lg hover:bg-gray-600 transition mt-4">
+                    Volver a Jugar
+                </button>
+            `;
+            document.getElementById('progress-text').textContent = 'Progreso: ¡Misión Cumplida!';
+            updateProgressBar();
+        }
+
+        function renderWelcomeScreen() {
+            const content = document.getElementById('game-content');
+            const studentName = STATE.studentName;
+
+            setJoaquinaMessage(`¡Hola, ${studentName}! Debemos descifrar el Diario Secreto. ¡Demuestra tu dominio en fracciones!`);
+
+            content.innerHTML = `
+                <i class="fas fa-book-open text-green-600 text-6xl mb-4"></i>
+                <h2 class="text-3xl font-bold text-green-800 mb-4">¡Bienvenidos al Bicentenario!</h2>
+                <p class="text-lg text-gray-700 mb-6 max-w-xl">
+                    Para honrar la fundación de nuestro colegio, debes descifrar el Diario Secreto de Santa Joaquina. 
+                    Cada nivel superado te revelará un fragmento de nuestra historia. ¡Demuestra tu dominio de las fracciones de 1º de ESO!
+                </p>
+                <div class="flex space-x-4">
+                    <button id="start-btn" class="button-primary px-6 py-3 rounded-full text-lg font-semibold shadow-lg">
+                        Comenzar Nivel ${STATE.currentLevel}
+                    </button>
+                    <button id="reset-btn" class="bg-red-400 text-white px-6 py-3 rounded-full text-lg font-semibold shadow-lg hover:bg-red-600 transition" ${STATE.maxUnlockedLevel <= 1 ? 'disabled' : ''}>
+                        Reiniciar Progreso
+                    </button>
+                </div>
+            `;
+            document.getElementById('start-btn').onclick = renderQuestion;
+            document.getElementById('reset-btn').onclick = showConfirmResetModal;
+        }
+
+        function renderQuestion() {
+            if (STATE.currentLevel > STATE.levels) {
+                renderGameComplete();
+                return;
+            }
+
+            const levelIndex = STATE.currentLevel - 1;
+            const questions = LEVEL_QUESTIONS[levelIndex];
+            
+            // Si todas las preguntas en este nivel están completas, avanza de nivel y muestra la recompensa
+            if (STATE.score >= questions.length) {
+                STATE.currentLevel++;
+                STATE.score = 0;
+                
+                if (STATE.currentLevel > STATE.maxUnlockedLevel) {
+                    STATE.maxUnlockedLevel = STATE.currentLevel;
+                    saveProgress(); // Guardar progreso en Local Storage
+                }
+
+                if (STATE.currentLevel > STATE.levels + 1) {
+                    renderGameComplete();
+                } else {
+                    renderLevelComplete();
+                }
+                return;
+            }
+            
+            // Obtener la pregunta actual
+            STATE.currentQuestion = questions[STATE.score]; 
+            const qData = STATE.currentQuestion;
+            const teacher = TEACHERS[levelIndex];
+            
+            // Establecer mensaje de Joaquina con la pregunta
+            setJoaquinaMessage(`¡${STATE.studentName}, lee el Diario! El ${teacher.title} ${teacher.name} te plantea este acertijo: ${qData.q}`);
+
+            const content = document.getElementById('game-content');
+            
+            content.innerHTML = `
+                <h2 class="text-2xl font-bold text-green-700 mb-2">Clase del ${teacher.title} ${teacher.name} (Nivel ${STATE.currentLevel})</h2>
+                <p class="text-xl font-semibold text-gray-700 mb-6">${qData.q}</p>
+                <div id="question-area" class="w-full max-w-md p-6 rounded-lg bg-green-50 shadow-inner">
+                    <!-- UI de Pregunta Dinámica Aquí -->
+                </div>
+                <button id="submit-btn" class="button-primary px-8 py-3 rounded-full text-lg font-semibold mt-6 shadow-md hidden">
+                    Comprobar
+                </button>
+            `;
+            
+            const questionArea = document.getElementById('question-area');
+            const submitButton = document.getElementById('submit-btn');
+            
+            switch (qData.type) {
+                case 'definition':
+                    // Opción Múltiple
+                    questionArea.innerHTML = qData.options.map((opt, index) => `
+                        <label class="block cursor-pointer p-3 mb-2 bg-white rounded-lg border border-green-300 hover:bg-green-100 transition">
+                            <input type="radio" name="answer" value="${opt}" class="mr-2 text-green-600 focus:ring-green-500">
+                            ${opt}
+                        </label>
+                    `).join('');
+                    document.querySelectorAll('input[name="answer"]').forEach(radio => {
+                        radio.addEventListener('change', () => submitButton.classList.remove('hidden'));
+                    });
+                    submitButton.onclick = () => checkAnswer(document.querySelector('input[name="answer"]:checked')?.value);
+                    break;
+
+                case 'operation':
+                    // Entrada de Fracción/Número
+                    const operationDisplay = qData.op === '*' ? '×' : qData.op === '/' ? '÷' : qData.op;
+                    questionArea.innerHTML = `
+                        <div class="fraction-display flex items-center justify-center space-x-4 mb-6">
+                            ${renderFractionHTML(qData.n1, qData.d1)}
+                            <span class="text-4xl text-green-800">${operationDisplay}</span>
+                            ${renderFractionHTML(qData.n2 || qData.d3, qData.d2 || qData.d3)}
+                            <span class="text-4xl text-green-800">=</span>
+                            <div class="text-left">
+                                <label class="text-base font-normal text-gray-600 block">Numerador:</label>
+                                <input type="number" id="num-input" class="w-20 p-2 border border-green-300 rounded-lg text-center text-xl text-green-800 font-bold focus:ring-green-500 focus:border-green-500">
+                                <div class="bar text-current w-full my-1"></div>
+                                <label class="text-base font-normal text-gray-600 block">Denominador:</label>
+                                <input type="number" id="den-input" class="w-20 p-2 border border-green-300 rounded-lg text-center text-xl text-green-800 font-bold focus:ring-green-500 focus:border-green-500">
+                            </div>
+                        </div>
+                    `;
+                    submitButton.classList.remove('hidden');
+                    submitButton.onclick = () => {
+                        const num = document.getElementById('num-input').value;
+                        const den = document.getElementById('den-input').value;
+                        checkAnswer(`${num}/${den}`);
+                    };
+                    break;
+                
+                case 'equivalent':
+                    // Entrada de numerador faltante o irreducible
+                    if (qData.targetD) {
+                        // Encontrar numerador faltante
+                        questionArea.innerHTML = `
+                            <div class="fraction-display flex items-center justify-center space-x-4 mb-6">
+                                ${renderFractionHTML(qData.n1, qData.d1)}
+                                <span class="text-4xl text-green-800">=</span>
+                                <div class="text-left">
+                                    <label class="text-base font-normal text-gray-600 block">Numerador:</label>
+                                    <input type="number" id="num-input" class="w-20 p-2 border border-green-300 rounded-lg text-center text-xl text-green-800 font-bold focus:ring-green-500 focus:border-green-500">
+                                    <div class="bar text-current w-full my-1"></div>
+                                    <label class="text-base font-normal text-gray-600 block">Denominador:</label>
+                                    <span class="text-xl text-green-800">${qData.targetD}</span>
+                                </div>
+                            </div>
+                        `;
+                        submitButton.classList.remove('hidden');
+                        submitButton.onclick = () => checkAnswer(document.getElementById('num-input').value);
+                    } else if (qData.options) {
+                         // Opción múltiple para encontrar no equivalente/irreducible
+                        questionArea.innerHTML = qData.options.map((opt, index) => `
+                            <label class="block cursor-pointer p-3 mb-2 bg-white rounded-lg border border-green-300 hover:bg-green-100 transition">
+                                <input type="radio" name="answer" value="${opt}" class="mr-2 text-green-600 focus:ring-green-500">
+                                ${opt}
+                            </label>
+                        `).join('');
+                        document.querySelectorAll('input[name="answer"]').forEach(radio => {
+                            radio.addEventListener('change', () => submitButton.classList.remove('hidden'));
+                        });
+                        submitButton.onclick = () => checkAnswer(document.querySelector('input[name="answer"]:checked')?.value);
+                    } else {
+                         // Irreducible
+                        questionArea.innerHTML = `
+                            <div class="fraction-display flex items-center justify-center space-x-4 mb-6">
+                                <span class="text-2xl text-green-800">Fracción original:</span>
+                                ${renderFractionHTML(qData.n1, qData.d1)}
+                                <span class="text-4xl text-green-800">=</span>
+                                <div class="text-left">
+                                    <label class="text-base font-normal text-gray-600 block">Num. Irreducible:</label>
+                                    <input type="number" id="num-input" class="w-20 p-2 border border-green-300 rounded-lg text-center text-xl text-green-800 font-bold focus:ring-green-500 focus:border-green-500">
+                                    <div class="bar text-current w-full my-1"></div>
+                                    <label class="text-base font-normal text-gray-600 block">Den. Irreducible:</label>
+                                    <input type="number" id="den-input" class="w-20 p-2 border border-green-300 rounded-lg text-center text-xl text-green-800 font-bold focus:ring-green-500 focus:border-green-500">
+                                </div>
+                            </div>
+                        `;
+                        submitButton.classList.remove('hidden');
+                        submitButton.onclick = () => {
+                            const num = document.getElementById('num-input').value;
+                            const den = document.getElementById('den-input').value;
+                            checkAnswer(reduceFraction(parseInt(num), parseInt(den))); // Comprueba con la forma reducida
+                        };
+                    }
+                    break;
+            }
+        }
+
+        function checkAnswer(userAnswer) {
+            const qData = STATE.currentQuestion;
+            let expectedAnswer = String(qData.a);
+            let isCorrect = false;
+
+            if (!userAnswer || (typeof userAnswer === 'string' && userAnswer.trim() === '')) {
+                showMessage("Por favor, introduce o selecciona una respuesta.");
+                setJoaquinaMessage(`¡${STATE.studentName}! Necesitas introducir una respuesta antes de comprobar.`);
+                return;
+            }
+
+            // Normalización de respuestas para operaciones y fracciones
+            if (qData.type === 'operation' || (qData.type === 'equivalent' && !qData.options)) {
+                try {
+                    const [userNum, userDen] = userAnswer.split('/').map(n => parseInt(n));
+                    if (userDen) { // Si es una fracción N/D
+                        const userReduced = reduceFraction(userNum, userDen);
+                        const expectedReduced = reduceFraction(...expectedAnswer.split('/').map(n => parseInt(n)));
+                        
+                        // Acepta si son idénticas O si ambas son irreducibles
+                        isCorrect = (userReduced === expectedReduced) || (userAnswer === expectedAnswer);
+                        
+                    } else { // Si solo es un número (ej: 5 para 5/1 o 5/5)
+                        isCorrect = (userAnswer.trim() === expectedAnswer.trim());
+                    }
+                } catch (e) {
+                    // Fallback para comparación simple de texto/número
+                    isCorrect = (userAnswer.trim() === expectedAnswer.trim());
+                }
+            } else {
+                // Definiciones y otras respuestas simples de texto/opción
+                isCorrect = (userAnswer.trim() === expectedAnswer.trim());
+            }
+
+            const feedback = document.createElement('div');
+            feedback.className = 'mt-4 text-center p-3 rounded-lg shadow-md max-w-sm mx-auto';
+            
+            const levelIndex = STATE.currentLevel - 1;
+            const teacher = TEACHERS[levelIndex];
+            const article = teacher.gender === 'm' ? 'el' : 'la';
+            const genderSuffix = teacher.gender === 'm' ? 'o' : 'a'; // Impresionado/Impresionada
+
+            let nextAction;
+            
+            if (isCorrect) {
+                STATE.score++;
+                feedback.classList.add('bg-green-100', 'text-green-800', 'border-green-400');
+                feedback.innerHTML = `<i class="fas fa-check-circle text-2xl mr-2"></i> <strong>¡Correcto!</strong> ¡Bien hecho, ${article} ${teacher.title} ${teacher.name} está impresionad${genderSuffix}!`;
+                setJoaquinaMessage(`¡Excelente, ${STATE.studentName}! Has descifrado un fragmento más del Diario.`);
+                nextAction = 'Siguiente Pregunta';
+            } else {
+                feedback.classList.add('bg-red-100', 'text-red-800', 'border-red-400');
+                feedback.innerHTML = `<i class="fas fa-times-circle text-2xl mr-2"></i> <strong>¡Incorrecto!</strong> El ${teacher.title} ${teacher.name} te pide que repitas el acertijo.`;
+                setJoaquinaMessage(`Oh no, ${STATE.studentName}. Repasemos esa operación. ¡Tú puedes!`);
+                nextAction = 'Volver a Intentar';
+                // No incrementa la puntuación, se queda en la misma pregunta
+            }
+            
+            document.getElementById('question-area').appendChild(feedback);
+
+            // Ocultar botón de enviar y mostrar botón de continuar
+            document.getElementById('submit-btn').classList.add('hidden');
+            const continueBtn = document.createElement('button');
+            continueBtn.textContent = nextAction;
+            continueBtn.className = 'button-primary px-8 py-3 rounded-full text-lg font-semibold mt-6 shadow-md';
+            continueBtn.onclick = () => renderQuestion();
+            document.getElementById('game-content').appendChild(continueBtn);
+        }
+
+        // --- Funciones de Modales ---
+
+        function showNameModal() {
+            document.getElementById('name-modal').style.display = 'flex';
+            document.getElementById('save-name-btn').onclick = saveNameAndStart;
+        }
+
+        function hideNameModal() {
+            document.getElementById('name-modal').style.display = 'none';
+        }
+
+        function showConfirmResetModal() {
+            document.getElementById('confirm-modal').style.display = 'flex';
+            document.getElementById('confirm-reset-yes').onclick = () => {
+                hideConfirmResetModal();
+                resetProgress();
+            };
+            document.getElementById('confirm-reset-no').onclick = hideConfirmResetModal;
+        }
+
+        function hideConfirmResetModal() {
+            document.getElementById('confirm-modal').style.display = 'none';
+        }
+
+        // --- FUNCIONES DE ALMACENAMIENTO LOCAL (LOCAL STORAGE) ---
+        
+        function loadUserProfileAndProgress() {
+            // 1. Cargar Nombre
+            const storedName = localStorage.getItem(LS_KEY_NAME);
+            if (storedName) {
+                STATE.studentName = storedName;
+                document.getElementById('student-name-display').textContent = STATE.studentName;
+            } else {
+                showNameModal();
+                return; // Detener hasta que se guarde el nombre
+            }
+
+            // 2. Cargar Progreso
+            const storedProgress = localStorage.getItem(LS_KEY_PROGRESS);
+            if (storedProgress) {
+                const data = JSON.parse(storedProgress);
+                STATE.maxUnlockedLevel = data.maxUnlockedLevel || 1;
+                STATE.currentLevel = STATE.maxUnlockedLevel;
+                showMessage(`Progreso recuperado del Almacenamiento Local: Nivel ${STATE.currentLevel} desbloqueado.`, true);
+            } else {
+                STATE.maxUnlockedLevel = 1;
+                STATE.currentLevel = 1;
+            }
+
+            updateProgressBar();
+            renderWelcomeScreen(); 
+        }
+
+        function saveNameAndStart() {
+            const nameInput = document.getElementById('name-input').value.trim();
+            if (nameInput === "") {
+                showMessage("Por favor, introduce un nombre válido.");
+                return;
+            }
+            STATE.studentName = nameInput;
+            document.getElementById('student-name-display').textContent = STATE.studentName;
+            
+            try {
+                localStorage.setItem(LS_KEY_NAME, nameInput);
+                hideNameModal();
+                loadUserProfileAndProgress(); // Continuar con el flujo del juego
+            } catch (e) {
+                 console.error("Error guardando nombre en Local Storage:", e);
+                 showMessage("Error al guardar el nombre.", false);
+            }
+        }
+
+        function saveProgress() {
+            try {
+                const progressData = {
+                    maxUnlockedLevel: STATE.maxUnlockedLevel,
+                    lastUpdated: new Date().toISOString()
+                };
+                localStorage.setItem(LS_KEY_PROGRESS, JSON.stringify(progressData));
+                console.log("Progreso guardado en Local Storage. Nivel:", STATE.maxUnlockedLevel);
+            } catch (e) {
+                console.error("Error guardando progreso en Local Storage:", e);
+                showMessage("Error al guardar el progreso localmente.", false);
+            }
+        }
+
+        function resetProgress() {
+            try {
+                localStorage.removeItem(LS_KEY_PROGRESS);
+                localStorage.removeItem(LS_KEY_NAME); // También borra el nombre
+                STATE.currentLevel = 1;
+                STATE.maxUnlockedLevel = 1;
+                STATE.score = 0;
+                STATE.studentName = 'Alumno/a';
+                updateProgressBar();
+                showMessage("¡Progreso y perfil reiniciados! Por favor, recarga la página para empezar de nuevo.", true);
+                
+                // Forzamos la recarga para pedir el nombre de nuevo
+                setTimeout(() => location.reload(), 2000); 
+
+            } catch (e) {
+                console.error("Error reiniciando progreso local:", e);
+                showMessage("Error al reiniciar el progreso.", false);
+            }
+        }
+
+        // --- Inicialización ---
+        window.onload = loadUserProfileAndProgress;
+
+    </script>
+
+
+      <script>
+        (function() {
+          // The root element's background fills the whole page. As in CSS,
+          // the body's background is used when the root element has none.
+          function getPageBackgroundColor() {
+            var docStyle = window.getComputedStyle(document.documentElement);
+            var color = docStyle.backgroundColor;
+            if ((color === 'rgba(0, 0, 0, 0)' || color === 'transparent') &&
+                docStyle.backgroundImage === 'none' && document.body) {
+              color = window.getComputedStyle(document.body).backgroundColor;
+            }
+            return color || '';
+          }
+
+          var lastReportedColor = '';
+          function reportBackgroundColor() {
+            try {
+              var color = getPageBackgroundColor();
+              if (color === lastReportedColor) return;
+              lastReportedColor = color;
+              window.parent.postMessage({
+                type: 'ATARI_CODE_EMBED_BACKGROUND_COLOR',
+                backgroundColor: color
+              }, '*');
+            } catch (e) {}
+          }
+
+          // The page background usually changes through an attribute on html
+          // or body (for example a theme class), a style sheet in head, or the
+          // system color scheme.
+          if (typeof MutationObserver !== 'undefined') {
+            var observer = new MutationObserver(reportBackgroundColor);
+            observer.observe(document.documentElement, {attributes: true});
+            if (document.body) {
+              observer.observe(document.body, {attributes: true});
+            }
+            if (document.head) {
+              observer.observe(document.head, {
+                attributes: true,
+                childList: true,
+                subtree: true,
+                characterData: true
+              });
+            }
+          }
+          var colorSchemeQuery =
+              window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+          if (colorSchemeQuery && colorSchemeQuery.addEventListener) {
+            colorSchemeQuery.addEventListener('change', reportBackgroundColor);
+          }
+          window.addEventListener('load', reportBackgroundColor);
+          window.addEventListener('transitionend', reportBackgroundColor);
+          window.addEventListener('animationend', reportBackgroundColor);
+          reportBackgroundColor();
+        })();
+      </script>
+    </body>
